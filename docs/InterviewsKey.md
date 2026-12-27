@@ -28,4 +28,8 @@
  wslconfig 10 GB RAM / 4 GB swap / 8 CPUs on a 15.6 GB laptop, so the full stack and Windows coexist.
 
 
+ # How did you define your event contract? (about Kafka)
+
+ explicit schema documented in a data dictionary, enforced in the simulator and in Spark validation; invalid events route to the DLQ.
+
  
