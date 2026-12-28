@@ -1,0 +1,11 @@
+events_per_second: 200
+duration_minutes: 30
+currency_mix: {KHR: 0.58, USD: 0.42}
+duplicate_rate: 0.01
+late_rate: 0.02
+malformed_rate: 0.005
+fraud_rate: 0.003
+festival_multiplier: 1.0
+seed: 42
+amount_khr: {median: 20000, sigma: 1.1, min: 500, max: 50000000}
+amount_usd: {median: 8, sigma: 1.2, min: 0.5, max: 50000}
