@@ -1,6 +1,6 @@
 events_per_second: 200
 duration_minutes: 30
-currency_mix: {KHR: 0.58, USD: 0.42}
+currency_mix: {KHR: 0.582, USD: 0.418}  # NBC 2025: 58.2% KHR by transaction count
 duplicate_rate: 0.01
 late_rate: 0.02
 malformed_rate: 0.005
@@ -9,3 +9,33 @@ festival_multiplier: 1.0
 seed: 42
 amount_khr: {median: 20000, sigma: 1.1, min: 500, max: 50000000}
 amount_usd: {median: 8, sigma: 1.2, min: 0.5, max: 50000}
+
+timezone: Asia/Phnom_Penh
+weekend_multiplier: 1.2
+hour_weights:  # 24 values, index = local hour 00..23
+  - 0.20  # 00
+  - 0.15  # 01
+  - 0.10  # 02
+  - 0.10  # 03
+  - 0.15  # 04
+  - 0.30  # 05
+  - 0.60  # 06
+  - 1.20  # 07 morning peak
+  - 1.40  # 08
+  - 1.00  # 09
+  - 0.90  # 10
+  - 1.00  # 11
+  - 1.30  # 12 lunch peak
+  - 1.20  # 13
+  - 0.90  # 14
+  - 0.90  # 15
+  - 1.00  # 16
+  - 1.20  # 17
+  - 1.50  # 18 evening peak
+  - 1.40  # 19
+  - 1.10  # 20
+  - 0.80  # 21
+  - 0.50  # 22
+  - 0.30  # 23
+status_weights: {SUCCESS: 0.985, FAILED: 0.012, REVERSED: 0.003}  # 1.5% non-success baseline (1-2%)
+failure_code_weights: {INSUFFICIENT_FUNDS: 0.5, TIMEOUT: 0.3, LIMIT: 0.2}

@@ -1,8 +1,9 @@
-"""Core event generator for payments.raw.
+"""Core event generator for payments.raw (Day 7 Task 1).
 
 Schema: docs/data_dictionary.md.
-Hashing: salted SHA-256; HASH_SALT is read from the environment (.env, never committed).
-Amounts: log-normal per currency (median/sigma/min/max from config.yaml).
+Hashing: salted SHA-256; HASH_SALT from .env (never committed).
+Amounts: log-normal per currency (config.yaml).
+Time patterns: hour_weights * weekend_multiplier in Asia/Phnom_Penh local time.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import yaml
 
@@ -61,9 +63,59 @@ def _iso_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
-def build_event(rng: random.Random, config: dict[str, Any], salt: str) -> dict[str, Any]:
+def get_tz(config: dict[str, Any]) -> ZoneInfo:
+    return ZoneInfo(config.get("timezone", "Asia/Phnom_Penh"))
+
+
+def volume_multiplier(dt_utc: datetime, config: dict[str, Any]) -> float:
+    local_dt = dt_utc.astimezone(get_tz(config))
+    weekend_factor = config.get("weekend_multiplier", 1.0) if local_dt.weekday() >= 5 else 1.0
+    return config["hour_weights"][local_dt.hour] * weekend_factor
+
+
+def sample_event_time(
+    rng: random.Random, config: dict[str, Any], start_utc: datetime, end_utc: datetime
+) -> datetime:
+    tz = get_tz(config)
+    start_local = start_utc.astimezone(tz)
+    end_local = end_utc.astimezone(tz)
+    days = []
+    cur = start_local.replace(hour=0, minute=0, second=0, microsecond=0)
+    while cur <= end_local:
+        day_weight = sum(config["hour_weights"]) * (
+            config.get("weekend_multiplier", 1.0) if cur.weekday() >= 5 else 1.0
+        )
+        days.append((cur, day_weight))
+        cur += timedelta(days=1)
+    day_dt, _ = rng.choices(days, weights=[d[1] for d in days])[0]
+    hour = rng.choices(range(24), weights=config["hour_weights"])[0]
+    dt_local = day_dt.replace(
+        hour=hour,
+        minute=rng.randrange(60),
+        second=rng.randrange(60),
+        microsecond=rng.randrange(1_000_000),
+    )
+    return dt_local.astimezone(timezone.utc)
+
+
+def build_event(
+    rng: random.Random,
+    config: dict[str, Any],
+    salt: str,
+    event_time: datetime | None = None,
+    deterministic: bool = False,
+) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
-    event_time = now - timedelta(seconds=rng.uniform(0.1, 0.5))
+    if deterministic:
+        if event_time is None:
+            raise ValueError("deterministic mode requires event_time")
+        event_id = str(uuid.UUID(int=rng.getrandbits(128), version=4))
+        ingest_time = event_time + timedelta(milliseconds=rng.uniform(50, 500))
+    else:
+        event_id = str(uuid.uuid4())
+        ingest_time = now
+        if event_time is None:
+            event_time = now - timedelta(seconds=rng.uniform(0.1, 0.5))
 
     currency = rng.choices(
         CURRENCIES,
@@ -71,8 +123,18 @@ def build_event(rng: random.Random, config: dict[str, Any], salt: str) -> dict[s
     )[0]
     channel = rng.choice(CHANNELS)
 
-    status = rng.choices(STATUSES, weights=[0.985, 0.012, 0.003])[0]
-    failure_code = rng.choice(FAILURE_CODES) if status == "FAILED" else None
+    sw = config["status_weights"]
+    status = rng.choices(
+        STATUSES, weights=[sw["SUCCESS"], sw["FAILED"], sw["REVERSED"]]
+    )[0]
+    if status == "FAILED":
+        fw = config["failure_code_weights"]
+        failure_code = rng.choices(
+            FAILURE_CODES,
+            weights=[fw["INSUFFICIENT_FUNDS"], fw["TIMEOUT"], fw["LIMIT"]],
+        )[0]
+    else:
+        failure_code = None
 
     merchant_id = None
     merchant_cat = None
@@ -85,9 +147,9 @@ def build_event(rng: random.Random, config: dict[str, Any], salt: str) -> dict[s
     device_raw = f"device-{rng.randint(1, 100000)}"
 
     return {
-        "event_id": str(uuid.uuid4()),
+        "event_id": event_id,
         "event_time": _iso_utc(event_time),
-        "ingest_time": _iso_utc(now),
+        "ingest_time": _iso_utc(ingest_time),
         "sender_hash": hash_value(sender_raw, salt),
         "receiver_hash": hash_value(receiver_raw, salt),
         "channel": channel,
