@@ -104,6 +104,7 @@ def build_event(
     salt: str,
     event_time: datetime | None = None,
     deterministic: bool = False,
+    outage: bool = False,
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     if deterministic:
@@ -117,18 +118,26 @@ def build_event(
         if event_time is None:
             event_time = now - timedelta(seconds=rng.uniform(0.1, 0.5))
 
+    late_rate = float(config.get("late_rate", 0.0))
+    late_max_seconds = float(config.get("late_max_seconds", 600))
+    if late_rate > 0 and rng.random() < late_rate:
+        event_time = event_time - timedelta(seconds=rng.uniform(60.0, late_max_seconds))
+
     currency = rng.choices(
         CURRENCIES,
         weights=[config["currency_mix"]["KHR"], config["currency_mix"]["USD"]],
     )[0]
     channel = rng.choice(CHANNELS)
 
-    sw = config["status_weights"]
+    if outage:
+        sw = config.get("outage_status_weights", config["status_weights"])
+    else:
+        sw = config["status_weights"]
     status = rng.choices(
         STATUSES, weights=[sw["SUCCESS"], sw["FAILED"], sw["REVERSED"]]
     )[0]
     if status == "FAILED":
-        fw = config["failure_code_weights"]
+        fw = config.get("outage_failure_code_weights", config["failure_code_weights"]) if outage else config["failure_code_weights"]
         failure_code = rng.choices(
             FAILURE_CODES,
             weights=[fw["INSUFFICIENT_FUNDS"], fw["TIMEOUT"], fw["LIMIT"]],

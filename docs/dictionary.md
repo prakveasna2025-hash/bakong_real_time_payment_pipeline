@@ -13,3 +13,24 @@ A Makefile is a configuration file used by the make build/task runner to define 
 
 In data engineering projects like your bakong_real_time_payment_pipeline repo, it acts as a shortcut and interface layer so you (and anyone cloning your repo) can run make up or make down instead of memorizing long docker compose flags or script paths.
 
+
+# Kafka producer:
+Kafka producer = a client that sends records to a topic. Each record has a key and value. Keying by sender_hash matters because Kafka routes all records with the same key to the same partition — that gives per-sender ordering (needed later for velocity/fraud rules) and lets consumers parallelise across the 3 partitions.
+
+
+# Rate Control:
+Rate control = pacing sends so the pipeline sees the configured events_per_second (200/s) rather than blasting at maximum speed. Standard approach: deadline pacing with time.monotonic() (not time.time(), which can jump).
+
+# Seeded repeatability:
+
+Seeded repeatability = same seed gives the same sequence of generated values. But right now generator.py uses uuid.uuid4() and datetime.now() — those are not seeded. So “repeatable” needs a decision: what exactly must repeat.
+
+# Producer | broker:
+the publisher is a Kafka producer; Redpanda is the broker that stores records on disk.
+
+# confluent-kafka:
+confluent-kafka → The official Python client library for Apache Kafka (and Kafka-compatible brokers like Redpanda). Under the hood, it wraps the high-performance C library librdkafka.
+
+# Honest limit:
+if producing a message takes longer than 1/rate, the achieved rate will be lower than target — rate control is a ceiling, not a guarantee. We print achieved rate so this is visible.
+

@@ -39,3 +39,8 @@ hour_weights:  # 24 values, index = local hour 00..23
   - 0.30  # 23
 status_weights: {SUCCESS: 0.985, FAILED: 0.012, REVERSED: 0.003}  # 1.5% non-success baseline (1-2%)
 failure_code_weights: {INSUFFICIENT_FUNDS: 0.5, TIMEOUT: 0.3, LIMIT: 0.2}
+
+late_max_seconds: 600  # max lateness shift for late events (1-10 min)
+
+outage_status_weights: {SUCCESS: 0.60, FAILED: 0.35, REVERSED: 0.05}
+outage_failure_code_weights: {INSUFFICIENT_FUNDS: 0.1, TIMEOUT: 0.8, LIMIT: 0.1}

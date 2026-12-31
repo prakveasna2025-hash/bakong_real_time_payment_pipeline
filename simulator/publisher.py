@@ -41,6 +41,7 @@ def main() -> None:
     parser.add_argument("--max-events", type=int, default=None)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--start-time", default=None, help="ISO-8601 timestamp; enables deterministic mode")
+    parser.add_argument("--outage", action="store_true", help="use outage status/failure weights from config")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -63,7 +64,11 @@ def main() -> None:
     })
 
     start = time.monotonic()
+    dup_rate = float(cfg.get("duplicate_rate", 0.0))
+    malformed_rate = float(cfg.get("malformed_rate", 0.0))
     sent = 0
+    duplicates = 0
+    malformed = 0
     digest = hashlib.sha256()
 
     for i in range(total):
@@ -73,20 +78,39 @@ def main() -> None:
             time.sleep(delay)
 
         if start_dt is not None:
-            evt = build_event(rng, cfg, salt, event_time=start_dt + timedelta(seconds=i / rate), deterministic=True)
+            evt = build_event(rng, cfg, salt, event_time=start_dt + timedelta(seconds=i / rate), deterministic=True, outage=args.outage)
         else:
-            evt = build_event(rng, cfg, salt)
+            evt = build_event(rng, cfg, salt, outage=args.outage)
 
         key = evt["sender_hash"].encode("utf-8")
-        value = json.dumps(evt).encode("utf-8")
+        if malformed_rate > 0 and rng.random() < malformed_rate:
+            malformed += 1
+            variant = rng.choice(("truncated", "missing_field", "bad_enum"))
+            if variant == "truncated":
+                raw = json.dumps(evt).encode("utf-8")
+                value = raw[: len(raw) // 2]
+            elif variant == "missing_field":
+                bad = dict(evt)
+                bad.pop("event_id", None)
+                value = json.dumps(bad).encode("utf-8")
+            else:
+                bad = dict(evt)
+                bad["currency"] = "BTC"
+                value = json.dumps(bad).encode("utf-8")
+        else:
+            value = json.dumps(evt).encode("utf-8")
         digest.update(value)
-        while True:
-            try:
-                producer.produce(args.topic, key=key, value=value, on_delivery=delivery_report)
-                break
-            except BufferError:
-                producer.poll(0.1)
-        sent += 1
+        send_count = 2 if (dup_rate > 0 and rng.random() < dup_rate) else 1
+        if send_count == 2:
+            duplicates += 1
+        for _ in range(send_count):
+            while True:
+                try:
+                    producer.produce(args.topic, key=key, value=value, on_delivery=delivery_report)
+                    break
+                except BufferError:
+                    producer.poll(0.1)
+        sent += send_count
         producer.poll(0)
 
     remaining = producer.flush(10.0)
@@ -96,8 +120,9 @@ def main() -> None:
     achieved = sent / elapsed if elapsed > 0 else float("inf")
     mode = "deterministic" if start_dt else "live"
     print(
-        f"published {sent} events to {args.topic} at {args.bootstrap_servers} in {elapsed:.2f}s "
-        f"(target {rate:.1f}/s, achieved {achieved:.1f}/s, mode={mode}, seed={seed}, "
+        f"published {total} logical events ({sent} wire messages, {duplicates} duplicates, {malformed} malformed) "
+        f"to {args.topic} at {args.bootstrap_servers} in {elapsed:.2f}s "
+        f"(target {rate:.1f}/s, achieved {achieved:.1f} wire/s, mode={mode}, outage={'on' if args.outage else 'off'}, seed={seed}, "
         f"payload_sha256={digest.hexdigest()[:16]})"
     )
 

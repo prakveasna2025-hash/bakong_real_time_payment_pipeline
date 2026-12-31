@@ -63,3 +63,12 @@
 # What happens if a required secret is missing?
  fail-fast at startup; never fall back to an insecure default.
 
+# How did you make simulated payments realistic?
+local-time hour weights, 1.2× weekend volume, 58.2% KHR count mix per NBC 2025, USD larger value share via log-normal amounts, 1.5% failure baseline.
+
+# How do you model failures?
+config-driven status weights + failure codes only on FAILED; easy outage scenario by raising FAILED weight.
+
+# How do you keep timezones correct?
+local time for patterns, UTC for storage, convert at boundary.
+
