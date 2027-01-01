@@ -42,5 +42,7 @@ failure_code_weights: {INSUFFICIENT_FUNDS: 0.5, TIMEOUT: 0.3, LIMIT: 0.2}
 
 late_max_seconds: 600  # max lateness shift for late events (1-10 min)
 
+
+# outage-mode weights!
 outage_status_weights: {SUCCESS: 0.60, FAILED: 0.35, REVERSED: 0.05}
 outage_failure_code_weights: {INSUFFICIENT_FUNDS: 0.1, TIMEOUT: 0.8, LIMIT: 0.1}
