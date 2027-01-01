@@ -26,3 +26,6 @@ test:
 uv init --no-package
 uv add pyaml
 
+# Check topic in Redpanda:
+docker compose exec redpanda rpk topic list
+

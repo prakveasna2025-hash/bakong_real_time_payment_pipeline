@@ -72,3 +72,31 @@ config-driven status weights + failure codes only on FAILED; easy outage scenari
 # How do you keep timezones correct?
 local time for patterns, UTC for storage, convert at boundary.
 
+# Why key by sender_hash?
+ routes all events of one sender to the same partition → per-sender ordering for velocity/fraud rules; also lets 3 consumers parallelise.
+
+ # How do you control producer rate in Python?
+  deadline pacing with time.monotonic() at i / events_per_second, not fixed sleep (drift); measure achieved rate.
+
+  # How do you make a simulation run reproducible?
+   seed RNG + deterministic event_id derivation + --start-time logical clock; verify by payload hash.
+
+# What happens if the producer queue is full?
+catch BufferError, call poll() to drain, retry; flush before exit and check remaining count.
+
+# Why not latest offsets or manual sends?
+acks=all + delivery callbacks; consumer reads from start for verification.
+
+# How do you simulate at-least-once delivery?
+publisher re-sends identical key+value with same event_id at duplicate_rate; consumer/dedupe handles idempotently via PK event_id + ON CONFLICT DO NOTHING.
+
+# How do you test late-event handling?
+generator shifts event_time back 1–10 min for 2% of events; watermark logic sees them within the 10-minute window.
+
+"How do you test dead-letter routing?" → publisher corrupts 0.5% of messages (truncated JSON / missing field / bad enum); ingest routes to payments.dlq / ops.dead_letter.
+
+# How would you simulate an outage?
+--outage flag switches to outage weights (35% FAILED, 80% TIMEOUT); no code changes, baseline preserved.
+
+"Why seeded RNG everywhere?" → deterministic mode (--seed + --start-time) reproduces byte-identical runs for testing and ground-truth comparison.
+

@@ -34,3 +34,9 @@ confluent-kafka → The official Python client library for Apache Kafka (and Kaf
 # Honest limit:
 if producing a message takes longer than 1/rate, the achieved rate will be lower than target — rate control is a ceiling, not a guarantee. We print achieved rate so this is visible.
 
+# What a late event is:
+the payment happened at event_time at the source, but reached the broker/consumer later. So ingest_time (arrival) is significantly later than event_time. The plan (§6.2) handles late events with a 10-minute watermark on event_time.
+
+# What a malformed message is: 
+a wire message whose value is not valid schema JSON — parse error, missing required field, wrong type, or invalid enum. Downstream, the ingest job must route it to payments.dlq / ops.dead_letter instead of failing the whole stream.
+
