@@ -10,3 +10,9 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+
+# generated ground-truth run files
+simulator/ground_truth/*.jsonl
+
+# generated daily manifest run files
+simulator/manifest*.jsonl

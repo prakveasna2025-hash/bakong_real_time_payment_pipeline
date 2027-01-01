@@ -40,3 +40,6 @@ the payment happened at event_time at the source, but reached the broker/consume
 # What a malformed message is: 
 a wire message whose value is not valid schema JSON — parse error, missing required field, wrong type, or invalid enum. Downstream, the ingest job must route it to payments.dlq / ops.dead_letter instead of failing the whole stream.
 
+# Fraud injection means
+Fraud injection means generating events that intentionally match known suspicious patterns, so later fraud rules (R1_VELOCITY, R2_LARGE_AMOUNT, R3_NEW_DEVICE_LARGE in plan §6.4) can be tested against known truth.
+

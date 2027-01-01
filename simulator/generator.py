@@ -1,9 +1,12 @@
-"""Core event generator for payments.raw (Day 7 Task 1).
+"""Core event generator for payments.raw.
 
 Schema: docs/data_dictionary.md.
 Hashing: salted SHA-256; HASH_SALT from .env (never committed).
 Amounts: log-normal per currency (config.yaml).
 Time patterns: hour_weights * weekend_multiplier in Asia/Phnom_Penh local time.
+Defects: late_rate shifts event_time back; outage uses alternate weights.
+Overrides (Day 10 fraud scenarios): sender/receiver/device raw, currency,
+amount, status, skip_late.
 """
 from __future__ import annotations
 
@@ -105,6 +108,13 @@ def build_event(
     event_time: datetime | None = None,
     deterministic: bool = False,
     outage: bool = False,
+    sender_raw: str | None = None,
+    receiver_raw: str | None = None,
+    device_raw: str | None = None,
+    currency_override: str | None = None,
+    amount_override: float | None = None,
+    status_override: str | None = None,
+    skip_late: bool = False,
 ) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     if deterministic:
@@ -118,26 +128,37 @@ def build_event(
         if event_time is None:
             event_time = now - timedelta(seconds=rng.uniform(0.1, 0.5))
 
-    late_rate = float(config.get("late_rate", 0.0))
-    late_max_seconds = float(config.get("late_max_seconds", 600))
-    if late_rate > 0 and rng.random() < late_rate:
-        event_time = event_time - timedelta(seconds=rng.uniform(60.0, late_max_seconds))
+    if not skip_late:
+        late_rate = float(config.get("late_rate", 0.0))
+        late_max_seconds = float(config.get("late_max_seconds", 600))
+        if late_rate > 0 and rng.random() < late_rate:
+            event_time = event_time - timedelta(seconds=rng.uniform(60.0, late_max_seconds))
 
-    currency = rng.choices(
-        CURRENCIES,
-        weights=[config["currency_mix"]["KHR"], config["currency_mix"]["USD"]],
-    )[0]
+    if currency_override is not None:
+        currency = currency_override
+    else:
+        currency = rng.choices(
+            CURRENCIES,
+            weights=[config["currency_mix"]["KHR"], config["currency_mix"]["USD"]],
+        )[0]
     channel = rng.choice(CHANNELS)
 
-    if outage:
-        sw = config.get("outage_status_weights", config["status_weights"])
+    if status_override is not None:
+        status = status_override
     else:
-        sw = config["status_weights"]
-    status = rng.choices(
-        STATUSES, weights=[sw["SUCCESS"], sw["FAILED"], sw["REVERSED"]]
-    )[0]
+        if outage:
+            sw = config.get("outage_status_weights", config["status_weights"])
+        else:
+            sw = config["status_weights"]
+        status = rng.choices(
+            STATUSES, weights=[sw["SUCCESS"], sw["FAILED"], sw["REVERSED"]]
+        )[0]
+
     if status == "FAILED":
-        fw = config.get("outage_failure_code_weights", config["failure_code_weights"]) if outage else config["failure_code_weights"]
+        if outage:
+            fw = config.get("outage_failure_code_weights", config["failure_code_weights"])
+        else:
+            fw = config["failure_code_weights"]
         failure_code = rng.choices(
             FAILURE_CODES,
             weights=[fw["INSUFFICIENT_FUNDS"], fw["TIMEOUT"], fw["LIMIT"]],
@@ -151,9 +172,17 @@ def build_event(
         merchant_id = f"M{rng.randint(1, 99999):05d}"
         merchant_cat = rng.choice(MERCHANT_CATS)
 
-    sender_raw = f"sender-{rng.randint(1, 100000)}"
-    receiver_raw = f"receiver-{rng.randint(1, 100000)}"
-    device_raw = f"device-{rng.randint(1, 100000)}"
+    if sender_raw is None:
+        sender_raw = f"sender-{rng.randint(1, 100000)}"
+    if receiver_raw is None:
+        receiver_raw = f"receiver-{rng.randint(1, 100000)}"
+    if device_raw is None:
+        device_raw = f"device-{rng.randint(1, 100000)}"
+
+    if amount_override is not None:
+        amount = amount_override
+    else:
+        amount = log_normal_amount(rng, currency, config)
 
     return {
         "event_id": event_id,
@@ -164,7 +193,7 @@ def build_event(
         "channel": channel,
         "merchant_id": merchant_id,
         "merchant_cat": merchant_cat,
-        "amount": log_normal_amount(rng, currency, config),
+        "amount": amount,
         "currency": currency,
         "status": status,
         "failure_code": failure_code,
