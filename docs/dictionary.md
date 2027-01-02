@@ -43,3 +43,6 @@ a wire message whose value is not valid schema JSON — parse error, missing req
 # Fraud injection means
 Fraud injection means generating events that intentionally match known suspicious patterns, so later fraud rules (R1_VELOCITY, R2_LARGE_AMOUNT, R3_NEW_DEVICE_LARGE in plan §6.4) can be tested against known truth.
 
+# broker mean:
+a broker is the Redpanda server (running on localhost:19092) that sits in the middle between your event generator (publisher.py) and your downstream consumers.
+

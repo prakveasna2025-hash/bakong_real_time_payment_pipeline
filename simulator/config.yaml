@@ -1,17 +1,28 @@
-events_per_second: 200
-duration_minutes: 30
-currency_mix: {KHR: 0.582, USD: 0.418}  # NBC 2025: 58.2% KHR by transaction count
-duplicate_rate: 0.01
-late_rate: 0.02
-malformed_rate: 0.005
-fraud_rate: 0.003
-festival_multiplier: 1.0
-seed: 42
-amount_khr: {median: 20000, sigma: 1.1, min: 500, max: 50000000}
-amount_usd: {median: 8, sigma: 1.2, min: 0.5, max: 50000}
+# Simulator configuration — single source of truth for run behaviour.
+# Values here drive generator.py, fraud.py, defects.py and publisher.py.
 
-timezone: Asia/Phnom_Penh
-weekend_multiplier: 1.2
+# ---- run ----
+events_per_second: 200        # rate-control target (publisher deadline pacing)
+duration_minutes: 30          # default run length when --max-events is not given
+seed: 42                      # RNG seed for repeatable runs (--seed overrides)
+
+# ---- currency & amounts ----
+currency_mix: {KHR: 0.582, USD: 0.418}  # NBC 2025: 58.2% KHR by transaction count
+amount_khr: {median: 20000, sigma: 1.1, min: 500, max: 50000000}  # log-normal
+amount_usd: {median: 8, sigma: 1.2, min: 0.5, max: 50000}         # log-normal
+
+# ---- defect injection (publisher / generator) ----
+duplicate_rate: 0.01          # 1% duplicate wire messages (same event_id)
+late_rate: 0.02               # 2% events with event_time shifted back
+malformed_rate: 0.005         # 0.5% malformed payloads (truncated/missing/bad enum)
+late_max_seconds: 600         # max lateness shift for late events (1-10 min)
+
+# ---- fraud injection ----
+fraud_rate: 0.003             # probability per slot to inject a fraud scenario
+
+# ---- time patterns (local time) ----
+timezone: Asia/Phnom_Penh     # business-curve timezone; storage stays UTC
+weekend_multiplier: 1.2       # extra volume on Sat/Sun
 hour_weights:  # 24 values, index = local hour 00..23
   - 0.20  # 00
   - 0.15  # 01
@@ -37,12 +48,20 @@ hour_weights:  # 24 values, index = local hour 00..23
   - 0.80  # 21
   - 0.50  # 22
   - 0.30  # 23
-status_weights: {SUCCESS: 0.985, FAILED: 0.012, REVERSED: 0.003}  # 1.5% non-success baseline (1-2%)
+
+# ---- status & failure baseline (1-2% non-success) ----
+status_weights: {SUCCESS: 0.985, FAILED: 0.012, REVERSED: 0.003}
 failure_code_weights: {INSUFFICIENT_FUNDS: 0.5, TIMEOUT: 0.3, LIMIT: 0.2}
 
-late_max_seconds: 600  # max lateness shift for late events (1-10 min)
-
-
-# outage-mode weights!
+# ---- outage mode (--outage flag) ----
 outage_status_weights: {SUCCESS: 0.60, FAILED: 0.35, REVERSED: 0.05}
 outage_failure_code_weights: {INSUFFICIENT_FUNDS: 0.1, TIMEOUT: 0.8, LIMIT: 0.1}
+
+# ---- festival effects (plan 5.1) ----
+# Dates are illustrative — Khmer New Year and Pchum Ben follow the lunar
+# calendar and shift yearly; update when planning a festival run.
+# NOTE: recorded here for the simulator's next step; not yet wired into volume.
+festival_multiplier: 1.0
+festivals:
+  - {name: Khmer New Year, start: 2027-04-14, end: 2027-04-16}
+  - {name: Pchum Ben, start: 2027-10-09, end: 2027-10-11}

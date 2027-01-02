@@ -202,6 +202,43 @@ def build_event(
     }
 
 
+REQUIRED_FIELDS = (
+    "event_id", "event_time", "ingest_time", "sender_hash", "receiver_hash",
+    "channel", "merchant_id", "merchant_cat", "amount", "currency",
+    "status", "failure_code", "device_hash", "province",
+)
+
+
+def validate_event(evt: dict[str, Any]) -> list[str]:
+    """Validate an event against docs/data_dictionary.md. Empty list = valid."""
+    errors: list[str] = []
+    for field in REQUIRED_FIELDS:
+        if field not in evt:
+            errors.append(f"missing field: {field}")
+    if "channel" in evt and evt["channel"] not in CHANNELS:
+        errors.append(f"invalid channel: {evt['channel']}")
+    if "currency" in evt and evt["currency"] not in CURRENCIES:
+        errors.append(f"invalid currency: {evt['currency']}")
+    if "status" in evt and evt["status"] not in STATUSES:
+        errors.append(f"invalid status: {evt['status']}")
+    if evt.get("merchant_cat") is not None and evt["merchant_cat"] not in MERCHANT_CATS:
+        errors.append(f"invalid merchant_cat: {evt['merchant_cat']}")
+    if evt.get("failure_code") is not None and evt["failure_code"] not in FAILURE_CODES:
+        errors.append(f"invalid failure_code: {evt['failure_code']}")
+    if evt.get("status") == "FAILED" and evt.get("failure_code") is None:
+        errors.append("FAILED status requires failure_code")
+    if evt.get("status") in ("SUCCESS", "REVERSED") and evt.get("failure_code") is not None:
+        errors.append("failure_code must be null unless status is FAILED")
+    amount = evt.get("amount")
+    if not (isinstance(amount, (int, float)) and amount > 0):
+        errors.append(f"amount must be > 0, got {amount}")
+    for h in ("sender_hash", "receiver_hash", "device_hash"):
+        val = evt.get(h, "")
+        if not (isinstance(val, str) and len(val) == 64 and all(c in "0123456789abcdef" for c in val)):
+            errors.append(f"{h} must be 64-char lowercase hex")
+    return errors
+
+
 if __name__ == "__main__":
     salt = get_salt()
     cfg = load_config()
@@ -209,15 +246,6 @@ if __name__ == "__main__":
     evt = build_event(rng, cfg, salt)
     logger.info(json.dumps(evt, indent=2))
 
-    required = {
-        "event_id", "event_time", "ingest_time", "sender_hash", "receiver_hash",
-        "channel", "merchant_id", "merchant_cat", "amount", "currency",
-        "status", "failure_code", "device_hash", "province",
-    }
-    missing = required - set(evt)
-    assert not missing, f"missing fields: {missing}"
-    assert evt["channel"] in CHANNELS
-    assert evt["currency"] in CURRENCIES
-    assert evt["status"] in STATUSES
-    assert evt["amount"] > 0
+    errors = validate_event(evt)
+    assert not errors, f"schema errors: {errors}"
     logger.info("schema fields OK: %s", len(evt))

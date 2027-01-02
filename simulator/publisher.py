@@ -19,6 +19,7 @@ from pathlib import Path
 from confluent_kafka import Producer
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from defects import MALFORMED_VARIANTS, corrupt_value, roll_duplicate_count, roll_malformed
 from fraud import maybe_inject
 from generator import build_event, get_salt, load_config
 from ground_truth import GroundTruthWriter
@@ -137,27 +138,16 @@ def main() -> None:
 
         for evt in events_to_send:
             key = evt["sender_hash"].encode("utf-8")
-            is_malformed = False
-            if malformed_rate > 0 and rng.random() < malformed_rate:
+            is_malformed = roll_malformed(rng, malformed_rate)
+            if is_malformed:
                 malformed += 1
-                is_malformed = True
-                variant = rng.choice(("truncated", "missing_field", "bad_enum"))
-                if variant == "truncated":
-                    raw = json.dumps(evt).encode("utf-8")
-                    value = raw[: len(raw) // 2]
-                elif variant == "missing_field":
-                    bad = dict(evt)
-                    bad.pop("event_id", None)
-                    value = json.dumps(bad).encode("utf-8")
-                else:
-                    bad = dict(evt)
-                    bad["currency"] = "BTC"
-                    value = json.dumps(bad).encode("utf-8")
+                variant = rng.choice(MALFORMED_VARIANTS)
+                value = corrupt_value(evt, variant)
             else:
                 value = json.dumps(evt).encode("utf-8")
             digest.update(value)
 
-            send_count = 2 if (dup_rate > 0 and rng.random() < dup_rate) else 1
+            send_count = roll_duplicate_count(rng, dup_rate)
             if send_count == 2:
                 duplicates += 1
             for _ in range(send_count):
